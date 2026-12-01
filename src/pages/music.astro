@@ -274,11 +274,11 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     await fadeSwap(list, html);
   }
 
-  function showError(sectionId: string) {
+  function showError(sectionId: string, message = 'unavailable') {
     const el = document.getElementById(sectionId);
     if (!el) return;
     const content = el.querySelector('[id$="-grid"], [id$="-list"]');
-    if (content) content.innerHTML = '<p class="unavailable">unavailable</p>';
+    if (content) content.innerHTML = `<p class="unavailable">${esc(message)}</p>`;
   }
 
   function showSkeletons(): void {
@@ -441,6 +441,15 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   // event listener binding and data loading must happen inside this function
   // which is re-called by astro:page-load on every View Transition navigation.
   async function init() {
+    // PUBLIC_* vars are inlined at build time — if they were missing during the
+    // build, every Last.fm request would fail, so say so instead of trying.
+    if (!API_KEY || !USERNAME) {
+      console.error('Last.fm is not configured: set PUBLIC_LASTFM_API_KEY and PUBLIC_LASTFM_USERNAME, then rebuild.');
+      ['section-artists', 'section-albums', 'section-top-tracks', 'section-tracks']
+        .forEach((id) => showError(id, 'last.fm not configured'));
+      return;
+    }
+
     // Reset per-navigation state
     currentPeriod = (() => {
       try { return (localStorage.getItem('music_last_period') as Period) || '7day'; } catch { return '7day'; }
