@@ -527,11 +527,11 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   // which is re-called by astro:page-load on every View Transition navigation.
   async function init() {
     // PUBLIC_* vars are inlined at build time — if they were missing during the
-    // build, every Last.fm request would fail, so say so instead of trying.
-    if (!API_KEY || !USERNAME) {
-      console.error('Last.fm is not configured: set PUBLIC_LASTFM_API_KEY and PUBLIC_LASTFM_USERNAME, then rebuild.');
+    // build, every ListenBrainz request would fail, so say so instead of trying.
+    if (!USERNAME) {
+      console.error('ListenBrainz is not configured: set PUBLIC_LISTENBRAINZ_USERNAME, then rebuild.');
       ['section-artists', 'section-albums', 'section-top-tracks', 'section-tracks']
-        .forEach((id) => showError(id, 'last.fm not configured'));
+        .forEach((id) => showError(id, 'listenbrainz not configured'));
       return;
     }
 
