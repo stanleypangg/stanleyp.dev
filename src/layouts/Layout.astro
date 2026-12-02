@@ -83,7 +83,7 @@ const isChat     = pathname.startsWith('/chat');
 
     <!-- Spotify album art CDN — used by NowPlaying on home page and music page -->
     <link rel="preconnect" href="https://i.scdn.co" crossorigin />
-    {isMusic && <link rel="preconnect" href="https://lastfm.freetls.fastly.net" crossorigin />}
+    {isMusic && <link rel="preconnect" href="https://api.listenbrainz.org" crossorigin />}
 
     {/* Cloudinary image CDN — warm connection for direct navigation to /pictures */}
     {isPictures && <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />}

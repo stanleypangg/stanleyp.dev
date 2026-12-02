@@ -3,18 +3,29 @@ export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
 
+const lbUser = import.meta.env.PUBLIC_LISTENBRAINZ_USERNAME;
 const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 ---
 
 <Layout title="Listening" description="Music I've been listening to.">
   <header class="page-header">
     <h1 class="page-title">Listening history</h1>
-    <a
-      class="lfm-link"
-      href={`https://www.last.fm/user/${lfmUser}`}
-      target="_blank"
-      rel="noopener noreferrer"
-    >last.fm ↗</a>
+    <span class="profile-links">
+      {lfmUser && (
+        <a
+          class="lfm-link"
+          href={`https://www.last.fm/user/${encodeURIComponent(lfmUser)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >last.fm ↗</a>
+      )}
+      <a
+        class="lfm-link"
+        href={`https://listenbrainz.org/user/${encodeURIComponent(lbUser)}/`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >listenbrainz ↗</a>
+    </span>
   </header>
 
   <div class="controls-spacer"></div>
@@ -22,9 +33,9 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   <!-- Controls: period + view toggle -->
   <div class="toggle controls-row" role="group" aria-label="Controls">
     <div class="period-group" role="group" aria-label="Time period">
-      <button class="toggle-btn active" data-period="7day" aria-pressed="true" aria-label="Last 7 days">7d</button>
+      <button class="toggle-btn active" data-period="7day" aria-pressed="true" aria-label="Last week">7d</button>
       <button class="toggle-btn" data-period="1month" aria-pressed="false" aria-label="Last month">1m</button>
-      <button class="toggle-btn" data-period="12month" aria-pressed="false" aria-label="Last year">1y</button>
+      <button class="toggle-btn" data-period="12month" aria-pressed="false" aria-label="This year">1y</button>
       <button class="toggle-btn" data-period="overall" aria-pressed="false">all time</button>
     </div>
     <div class="view-group" role="group" aria-label="View mode">
@@ -90,17 +101,17 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 </script>
 
 <script>
-  import { getTopArtists, getTopAlbums, getTopTracks, getRecentTracks } from '../lib/lastfm';
-  import type { Period, ArtistStat, AlbumStat, TrackStat, Track } from '../lib/lastfm';
+  import { getTopArtists, getTopAlbums, getTopTracks, getRecentTracks } from '../lib/listenbrainz';
+  import type { Period, ArtistStat, AlbumStat, TrackStat, Track } from '../lib/listenbrainz';
   import { esc, formatPlaycount, formatTimestamp } from '../lib/music-utils';
 
-  const API_KEY = import.meta.env.PUBLIC_LASTFM_API_KEY;
-  const USERNAME = import.meta.env.PUBLIC_LASTFM_USERNAME;
+  const USERNAME = import.meta.env.PUBLIC_LISTENBRAINZ_USERNAME;
 
   // ── localStorage cache ────────────────────────────────────────────────────
   const TTL = {
     period:   60 * 60 * 1000,   // 1 hour  — artist/album stats change slowly
     tracks:    5 * 60 * 1000,   // 5 min   — recent tracks change frequently
+    partial:   5 * 60 * 1000,   // 5 min   — period data with missing images
   };
 
   interface CacheEntry<T> { data: T; ts: number }
@@ -111,6 +122,22 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     albums:     AlbumStat[];
     images:     Record<string, ArtistData>;
     topTracks:  TrackStat[];
+    // True when an artist photo or album cover is missing. Could just be
+    // Spotify having no image, but could also be a failed lookup (Spotify
+    // down, or local dev without credentials), so it expires sooner.
+    partial?:   boolean;
+  }
+
+  const periodKey = (period: Period) => `music_period_v7_${period}`;
+
+  function periodCacheGet(period: Period): PeriodData | null {
+    const data = cacheGet<PeriodData>(periodKey(period), TTL.period);
+    if (!data?.partial) return data;
+    return cacheGet<PeriodData>(periodKey(period), TTL.partial);
+  }
+
+  function isPartial(artists: ArtistStat[], images: Record<string, ArtistData>, albums: AlbumStat[]): boolean {
+    return artists.some((a) => !images[a.name]?.imageUrl) || albums.some((a) => !a.imageUrl);
   }
 
   function cacheGet<T>(key: string, ttl: number): T | null {
@@ -134,9 +161,14 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     el.innerHTML = html;
   }
 
+  // ListenBrainz returns no stats for a range until they've been calculated
+  // (roughly daily), so an empty period is normal — not an error.
+  const EMPTY_HTML = '<p class="empty">no listens yet</p>';
+
   async function renderArtists(artists: ArtistStat[], images: Map<string, ArtistData>, animate = true) {
     const grid = document.getElementById('artists-grid')!;
     grid.classList.remove('chart-view');
+    if (artists.length === 0) return fadeSwap(grid, EMPTY_HTML);
     const html = artists.map((a, i) => {
       const data = images.get(a.name);
       const animStyle = animate ? `animation-delay:${i * 50}ms` : `animation:none`;
@@ -161,6 +193,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   async function renderAlbums(albums: AlbumStat[], animate = true) {
     const grid = document.getElementById('albums-grid')!;
     grid.classList.remove('chart-view');
+    if (albums.length === 0) return fadeSwap(grid, EMPTY_HTML);
     const html = albums.map((a, i) => {
       const animStyle = animate ? `animation-delay:${i * 50}ms` : `animation:none`;
       const imgEl = a.imageUrl
@@ -192,6 +225,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 
   async function renderArtistsChart(artists: ArtistStat[]) {
     const grid = document.getElementById('artists-grid')!;
+    if (artists.length === 0) { grid.classList.remove('chart-view'); return fadeSwap(grid, EMPTY_HTML); }
     grid.classList.add('chart-view');
     const max = artists[0]?.playcount ?? 1;
     const images = new Map(Object.entries(lastImages));
@@ -217,6 +251,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 
   async function renderAlbumsChart(albums: AlbumStat[]) {
     const grid = document.getElementById('albums-grid')!;
+    if (albums.length === 0) { grid.classList.remove('chart-view'); return fadeSwap(grid, EMPTY_HTML); }
     grid.classList.add('chart-view');
     const max = albums[0]?.playcount ?? 1;
     const html = `<div class="vchart">${albums.map((a) => {
@@ -240,6 +275,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 
   async function renderTracks(tracks: Track[]) {
     const list = document.getElementById('track-list')!;
+    if (tracks.length === 0) return fadeSwap(list, EMPTY_HTML);
     const html = tracks.map((t) => {
       const isNow = t.timestamp === null;
       const metaEl = isNow
@@ -262,6 +298,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 
   async function renderTopTracks(tracks: TrackStat[]) {
     const list = document.getElementById('top-tracks-list')!;
+    if (tracks.length === 0) return fadeSwap(list, EMPTY_HTML);
     const html = tracks.map((t, i) => `
       <div class="entry entry--ranked">
         <span class="entry-rank" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
@@ -305,8 +342,8 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
 
   async function loadPeriodData(period: Period, forceRender = false) {
     // Serve from cache immediately if fresh
-    const cacheKey = `music_period_v4_${period}`;
-    const cached = cacheGet<PeriodData>(cacheKey, TTL.period);
+    const cacheKey = periodKey(period);
+    const cached = periodCacheGet(period);
     if (cached) {
       lastArtists   = cached.artists;
       lastImages    = cached.images;
@@ -326,19 +363,31 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     }
 
     const [artistsResult, albumsResult, topTracksResult] = await Promise.allSettled([
-      getTopArtists(period, 10, API_KEY, USERNAME),
-      getTopAlbums(period, 10, API_KEY, USERNAME),
-      getTopTracks(period, 10, API_KEY, USERNAME),
+      getTopArtists(period, 10, USERNAME),
+      getTopAlbums(period, 10, USERNAME),
+      getTopTracks(period, 10, USERNAME),
     ]);
 
-    // Albums have their own images from Last.fm — render immediately
+    // Render albums straight away with their Cover Art Archive images, then
+    // fill any missing covers from Spotify in the background.
+    let albumsFilled: Promise<AlbumStat[]> | null = null;
     if (albumsResult.status === 'fulfilled') {
-      lastAlbums = albumsResult.value;
+      const albums = albumsResult.value;
+      lastAlbums = albums;
       if (viewMode === 'chart') {
-        await renderAlbumsChart(albumsResult.value);
+        await renderAlbumsChart(albums);
       } else {
-        await renderAlbums(albumsResult.value, !forceRender);
+        await renderAlbums(albums, !forceRender);
       }
+
+      albumsFilled = fillAlbumCovers(albums).then(async (filled) => {
+        if (filled !== albums && period === currentPeriod) {
+          lastAlbums = filled;
+          if (viewMode === 'chart') await renderAlbumsChart(filled);
+          else await renderAlbums(filled, false);
+        }
+        return filled;
+      });
     } else {
       showError('section-albums');
     }
@@ -374,11 +423,44 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
         await renderArtists(artists, new Map(Object.entries(images)), !forceRender);
       }
 
-      if (albumsResult.status === 'fulfilled' && topTracksResult.status === 'fulfilled') {
-        cacheSet<PeriodData>(cacheKey, { artists, albums: albumsResult.value, images, topTracks: topTracksResult.value });
+      if (albumsFilled && topTracksResult.status === 'fulfilled') {
+        const albums = await albumsFilled;
+        cacheSet<PeriodData>(cacheKey, {
+          artists, albums, images, topTracks: topTracksResult.value,
+          partial: isPartial(artists, images, albums),
+        });
       }
     } else {
       showError('section-artists');
+    }
+  }
+
+  // ── Album covers from Spotify ────────────────────────────────────────────
+  // Cover Art Archive has no art for albums ListenBrainz couldn't match to
+  // MusicBrainz. Look those up on Spotify (by Spotify album ID when the listen
+  // had one, else by name). Returns the same array if nothing changed.
+  async function fillAlbumCovers(albums: AlbumStat[], signal?: AbortSignal): Promise<AlbumStat[]> {
+    const missing = albums.filter((a) => !a.imageUrl);
+    if (missing.length === 0) return albums;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    signal?.addEventListener('abort', () => controller.abort(), { once: true });
+    try {
+      const query = missing.map((a) => ({ name: a.name, artist: a.artist, spotifyId: a.spotifyId }));
+      const res = await fetch(`/api/album-images?albums=${encodeURIComponent(JSON.stringify(query))}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) return albums;
+      const covers = await res.json() as Array<{ imageUrl: string | null }>;
+
+      const byAlbum = new Map(missing.map((a, i) => [a, covers[i]?.imageUrl ?? null]));
+      if (![...byAlbum.values()].some(Boolean)) return albums;
+      return albums.map((a) => (byAlbum.get(a) ? { ...a, imageUrl: byAlbum.get(a)! } : a));
+    } catch {
+      return albums;  // covers are non-critical
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -388,23 +470,24 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     const signal = prefetchController.signal;
     const allPeriods: Period[] = ['7day', '1month', '12month', 'overall'];
     const periodsToFetch = allPeriods.filter((p) =>
-      p !== currentPeriod && !cacheGet<PeriodData>(`music_period_v4_${p}`, TTL.period)
+      p !== currentPeriod && !periodCacheGet(p)
     );
 
     for (const period of periodsToFetch) {
       if (signal.aborted) return;
       try {
         const [artistsResult, albumsResult, topTracksResult] = await Promise.allSettled([
-          getTopArtists(period, 10, API_KEY, USERNAME),
-          getTopAlbums(period, 10, API_KEY, USERNAME),
-          getTopTracks(period, 10, API_KEY, USERNAME),
+          getTopArtists(period, 10, USERNAME),
+          getTopAlbums(period, 10, USERNAME),
+          getTopTracks(period, 10, USERNAME),
         ]);
         if (signal.aborted) return;
         if (artistsResult.status !== 'fulfilled' || albumsResult.status !== 'fulfilled' || topTracksResult.status !== 'fulfilled') continue;
 
         const artists   = artistsResult.value;
-        const albums    = albumsResult.value;
+        const albums    = await fillAlbumCovers(albumsResult.value, signal);
         const topTracks = topTracksResult.value;
+        if (signal.aborted) return;
 
         let images: Record<string, ArtistData> = {};
         if (artists.length > 0) {
@@ -416,13 +499,15 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
         }
         if (signal.aborted) return;
 
-        cacheSet<PeriodData>(`music_period_v4_${period}`, { artists, albums, images, topTracks });
+        cacheSet<PeriodData>(periodKey(period), {
+          artists, albums, images, topTracks, partial: isPartial(artists, images, albums),
+        });
       } catch { /* ignore prefetch errors */ }
     }
   }
 
   async function loadStaticData() {
-    const cachedTracks = cacheGet<Track[]>('music_tracks', TTL.tracks);
+    const cachedTracks = cacheGet<Track[]>('music_tracks_v2', TTL.tracks);
     if (cachedTracks) {
       const trackList = document.getElementById('track-list');
       if (trackList && trackList.querySelector('.skeleton-row')) {
@@ -431,8 +516,8 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
       return;
     }
 
-    await getRecentTracks(10, API_KEY, USERNAME)
-      .then(async (tracks) => { await renderTracks(tracks); cacheSet('music_tracks', tracks); })
+    await getRecentTracks(10, USERNAME)
+      .then(async (tracks) => { await renderTracks(tracks); cacheSet('music_tracks_v2', tracks); })
       .catch(() => showError('section-tracks'));
   }
 
@@ -476,7 +561,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
         btn.classList.add('active');
         btn.setAttribute('aria-pressed', 'true');
 
-        if (!cacheGet<PeriodData>(`music_period_v4_${period}`, TTL.period)) {
+        if (!periodCacheGet(period)) {
           showSkeletons();
         }
         await loadPeriodData(period, true);
@@ -549,6 +634,12 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     justify-content: space-between;
     gap: 1rem;
     animation: enter-fade 800ms ease-out both;
+  }
+
+  .profile-links {
+    display: flex;
+    gap: 0.75rem;
+    flex-shrink: 0;
   }
 
   .lfm-link {
@@ -731,8 +822,9 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
     :global(.grid-item .img-placeholder) { animation: none; opacity: 1; }
   }
 
-  /* Error state */
-  .unavailable {
+  /* Error / empty states — :global() because they're injected via innerHTML */
+  :global(.unavailable),
+  :global(.empty) {
     font-size: var(--text-sm);
     color: var(--muted);
   }

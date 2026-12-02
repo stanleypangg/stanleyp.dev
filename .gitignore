@@ -35,3 +35,6 @@ CLAUDE.md
 
 # Locks
 .observer.lock
+
+# Personal data exports (scripts/lastfm-export.mjs)
+exports/

@@ -8,7 +8,9 @@
     "preview": "astro preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "reorder": "node --env-file=.env scripts/reorder.mjs"
+    "reorder": "node --env-file=.env scripts/reorder.mjs",
+    "lastfm:export": "node --env-file-if-exists=.env.local scripts/lastfm-export.mjs",
+    "lb:import": "node --env-file-if-exists=.env.local scripts/listenbrainz-import.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^5.0.2",

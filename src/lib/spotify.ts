@@ -113,10 +113,119 @@ export async function getArtistData(
   }
 }
 
+// ── Album covers ──────────────────────────────────────────────────────────────
+// Used to fill in album art that Cover Art Archive doesn't have. Looks the
+// album up by Spotify ID when ListenBrainz gave us one, otherwise searches by
+// album + artist name.
+
+export interface AlbumQuery {
+  spotifyId?: string | null;
+  name: string;
+  artist: string;
+}
+
+export interface AlbumData {
+  imageUrl: string | null;
+  spotifyUrl: string | null;
+}
+
+const NO_ALBUM: AlbumData = { imageUrl: null, spotifyUrl: null };
+const ALBUM_HIT_TTL  = 7 * 24 * 60 * 60 * 1000; // covers almost never change
+const ALBUM_MISS_TTL = 60 * 60 * 1000;           // a miss may be a transient error
+const MAX_ALBUM_CACHE = 500;
+const albumCache = new Map<string, { data: AlbumData; ts: number }>();
+
+const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
+
+/** Accepts a bare Spotify album ID or an open.spotify.com/album/... URL. */
+export function parseSpotifyAlbumId(value?: string | null): string | null {
+  if (!value) return null;
+  const id = value.match(/album[/:]([A-Za-z0-9]{22})/)?.[1] ?? value;
+  return SPOTIFY_ID.test(id) ? id : null;
+}
+
+function pickImage(images: SpotifyImage[] | undefined): string | null {
+  if (!images?.length) return null;
+  const sorted = [...images].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  return (sorted.find((img) => (img.width ?? 0) >= 300) ?? sorted[sorted.length - 1]).url;
+}
+
+async function spotifyGet(url: string, accessToken: string): Promise<any | null> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: controller.signal,
+    });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+/** Case-, accent- and punctuation-insensitive form for comparing names. */
+function normalize(s: string): string {
+  const n = s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return n || s.trim().toLowerCase();  // symbol-only names like "♡" compare as-is
+}
+
+/** "ISOxo, Madeon" / "A & B" / "A feat. B" → normalized individual names. */
+function splitArtists(credit: string): Set<string> {
+  const parts = credit.split(/\s*(?:,|&|\band\b|\bx\b|\bfeat\.?|\bft\.?|\bwith\b)\s*/i);
+  return new Set([credit, ...parts].map(normalize).filter(Boolean));
+}
+
+type SpotifyAlbum ={ images?: SpotifyImage[]; external_urls?: { spotify?: string } } | null | undefined;
+
+function toAlbumData(album: SpotifyAlbum): AlbumData {
+  if (!album) return NO_ALBUM;
+  return { imageUrl: pickImage(album.images), spotifyUrl: album.external_urls?.spotify ?? null };
+}
+
+export async function getAlbumData(query: AlbumQuery, accessToken: string): Promise<AlbumData> {
+  const id = parseSpotifyAlbumId(query.spotifyId);
+  const key = id ? `id:${id}` : `q:${query.name}\u0000${query.artist}`.toLowerCase().trim();
+  const cached = albumCache.get(key);
+  if (cached && Date.now() - cached.ts < (cached.data.imageUrl ? ALBUM_HIT_TTL : ALBUM_MISS_TTL)) {
+    return cached.data;
+  }
+
+  let result = NO_ALBUM;
+  if (id) {
+    result = toAlbumData(await spotifyGet(`https://api.spotify.com/v1/albums/${id}`, accessToken));
+  }
+  if (!result.imageUrl) {
+    // Spotify's album:/artist: field filters return nothing for this app, so
+    // do a plain search and only accept an exact name + artist match. A
+    // missing cover is better than the wrong one.
+    const q = encodeURIComponent(`${query.name} ${query.artist}`);
+    const data = await spotifyGet(`https://api.spotify.com/v1/search?q=${q}&type=album&limit=10`, accessToken);
+    const items: Array<SpotifyAlbum & { name?: string; artists?: Array<{ name?: string }> }> = data?.albums?.items ?? [];
+    const wantName = normalize(query.name);
+    const wantArtists = splitArtists(query.artist);
+    const match = items.find((a) =>
+      a && normalize(a.name ?? '') === wantName &&
+      (a.artists ?? []).some((ar) => wantArtists.has(normalize(ar.name ?? ''))));
+    const found = toAlbumData(match);
+    if (found.imageUrl) result = found;
+  }
+
+  if (albumCache.size >= MAX_ALBUM_CACHE) {
+    const entries = [...albumCache.entries()].sort((a, b) => a[1].ts - b[1].ts);
+    for (let i = 0; i < 100; i++) albumCache.delete(entries[i][0]);
+  }
+  albumCache.set(key, { data: result, ts: Date.now() });
+  return result;
+}
+
 // ── Test helper ───────────────────────────────────────────────────────────────
 // Exported for test isolation only. Not intended for production use.
 export function _resetCaches(): void {
   cachedClientToken = null;
   clientTokenExpiresAt = 0;
   artistCache.clear();
+  albumCache.clear();
 }

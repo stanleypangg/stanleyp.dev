@@ -8,7 +8,7 @@ Personal portfolio at [stanleyp.dev](https://stanleyp.dev). Built with Astro, de
 - **Vercel** — edge deployment with SSR for dynamic routes
 - **Supabase** — PostgreSQL + Realtime for chat and view counts
 - **Spotify API** — now-playing widget and artist images
-- **Last.fm API** — listening history and top charts
+- **ListenBrainz API** — listening history and top charts (album art via Cover Art Archive)
 - **Cloudinary** — photo gallery
 
 ## Pages
@@ -28,6 +28,7 @@ Personal portfolio at [stanleyp.dev](https://stanleyp.dev). Built with Astro, de
 |----------|---------|
 | `GET /api/now-playing` | Current or recently played Spotify track |
 | `GET /api/artist-images` | Batch artist images from Spotify; CDN-cached 1h |
+| `GET /api/album-images` | Spotify covers for albums Cover Art Archive lacks; CDN-cached 1h |
 | `GET /api/chat` | Last 50 chat messages |
 | `POST /api/chat` | Submit message (rate-limited, content-filtered) |
 
@@ -44,9 +45,9 @@ SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
 SPOTIFY_REFRESH_TOKEN=
 
-# Last.fm
-PUBLIC_LASTFM_API_KEY=
-PUBLIC_LASTFM_USERNAME=
+# ListenBrainz (public API, no key)
+PUBLIC_LISTENBRAINZ_USERNAME=
+PUBLIC_LASTFM_USERNAME=   # optional, profile link only
 
 # Cloudinary
 CLOUDINARY_CLOUD_NAME=
@@ -74,6 +75,21 @@ npm run build
 npm run preview
 npm test
 ```
+
+For local secrets, `vercel env pull .env.local --environment=development` (the file is gitignored).
+
+## Moving Last.fm history to ListenBrainz
+
+Last.fm put its API behind a Pro subscription on 2026-12-01, so `/music` now reads ListenBrainz. Two scripts move the old history across; both read `.env.local` and can be re-run to resume.
+
+```bash
+pnpm lastfm:export          # needs PUBLIC_LASTFM_USERNAME + PUBLIC_LASTFM_API_KEY, and Pro on the key's account
+pnpm lb:import --dry-run    # needs LISTENBRAINZ_TOKEN (listenbrainz.org/settings)
+pnpm lb:import
+```
+
+- The export writes `exports/lastfm/<user>/scrobbles.json` and `scrobbles.csv` (gitignored). Turn off "Hide recent listening information" in Last.fm privacy settings first.
+- The import only sends scrobbles older than your oldest ListenBrainz listen, so plays Spotify already sent to both services aren't doubled. `--before <date>` or `--all` override that.
 
 ## Design
 
