@@ -82,11 +82,12 @@ const isChat     = pathname.startsWith('/chat');
     <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Spotify album art CDN — used by NowPlaying on home page and music page -->
-    {(isHome || isMusic) && <link rel="preconnect" href="https://i.scdn.co" crossorigin />}
-    {isMusic && <link rel="preconnect" href="https://lastfm.freetls.fastly.net" crossorigin />}
+    {(isHome || isMusic) && <link rel="preconnect" href="https://i.scdn.co" />}
+    {isMusic && <link rel="preconnect" href="https://ws.audioscrobbler.com" crossorigin />}
+    {isMusic && <link rel="preconnect" href="https://lastfm.freetls.fastly.net" />}
 
     {/* Cloudinary image CDN — warm connection for direct navigation to /pictures */}
-    {isPictures && <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />}
+    {isPictures && <link rel="preconnect" href="https://res.cloudinary.com" />}
 
     <!-- Prevent flash of wrong theme — must be inline and synchronous -->
     <script is:inline>
@@ -526,7 +527,6 @@ const isChat     = pathname.startsWith('/chat');
     const pc = document.createElement('link');
     pc.rel = 'preconnect';
     pc.href = 'https://res.cloudinary.com';
-    pc.crossOrigin = '';
     document.head.appendChild(pc);
 
     const srcsets: string[] = JSON.parse(target.dataset.preloadImages || '[]');

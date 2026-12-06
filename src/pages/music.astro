@@ -1,6 +1,4 @@
 ---
-export const prerender = false;
-
 import Layout from '../layouts/Layout.astro';
 
 const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
@@ -304,9 +302,10 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   let lastTopTracks: TrackStat[]  = [];
 
   async function loadPeriodData(period: Period, forceRender = false) {
-    // Serve from cache immediately if fresh
+    // Show cached data immediately (even if stale); only refetch when stale
     const cacheKey = `music_period_v4_${period}`;
-    const cached = cacheGet<PeriodData>(cacheKey, TTL.period);
+    const fresh = cacheGet<PeriodData>(cacheKey, TTL.period);
+    const cached = fresh ?? cacheGet<PeriodData>(cacheKey, Infinity);
     if (cached) {
       lastArtists   = cached.artists;
       lastImages    = cached.images;
@@ -322,7 +321,8 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
           await renderTopTracks(cached.topTracks);
         }
       }
-      return;
+      if (fresh) return;
+      forceRender = true; // refresh in place, without replaying the entrance animation
     }
 
     const [artistsResult, albumsResult, topTracksResult] = await Promise.allSettled([
@@ -339,14 +339,14 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
       } else {
         await renderAlbums(albumsResult.value, !forceRender);
       }
-    } else {
+    } else if (!cached) {
       showError('section-albums');
     }
 
     if (topTracksResult.status === 'fulfilled') {
       lastTopTracks = topTracksResult.value;
       await renderTopTracks(topTracksResult.value);
-    } else {
+    } else if (!cached) {
       showError('section-top-tracks');
     }
 
@@ -377,7 +377,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
       if (albumsResult.status === 'fulfilled' && topTracksResult.status === 'fulfilled') {
         cacheSet<PeriodData>(cacheKey, { artists, albums: albumsResult.value, images, topTracks: topTracksResult.value });
       }
-    } else {
+    } else if (!cached) {
       showError('section-artists');
     }
   }
@@ -422,18 +422,14 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
   }
 
   async function loadStaticData() {
-    const cachedTracks = cacheGet<Track[]>('music_tracks', TTL.tracks);
-    if (cachedTracks) {
-      const trackList = document.getElementById('track-list');
-      if (trackList && trackList.querySelector('.skeleton-row')) {
-        await renderTracks(cachedTracks);
-      }
-      return;
-    }
+    const fresh = cacheGet<Track[]>('music_tracks', TTL.tracks);
+    const cached = fresh ?? cacheGet<Track[]>('music_tracks', Infinity);
+    if (cached) await renderTracks(cached);
+    if (fresh) return;
 
     await getRecentTracks(10, API_KEY, USERNAME)
       .then(async (tracks) => { await renderTracks(tracks); cacheSet('music_tracks', tracks); })
-      .catch(() => showError('section-tracks'));
+      .catch(() => { if (!cached) showError('section-tracks'); });
   }
 
   // ── Init — runs on every navigation via astro:page-load ──────────────────
@@ -476,7 +472,7 @@ const lfmUser = import.meta.env.PUBLIC_LASTFM_USERNAME;
         btn.classList.add('active');
         btn.setAttribute('aria-pressed', 'true');
 
-        if (!cacheGet<PeriodData>(`music_period_v4_${period}`, TTL.period)) {
+        if (!cacheGet<PeriodData>(`music_period_v4_${period}`, Infinity)) {
           showSkeletons();
         }
         await loadPeriodData(period, true);
