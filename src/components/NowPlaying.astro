@@ -36,7 +36,7 @@
     if (!data.title) {
       setLabel('Listening');
       wrap.innerHTML = `<span class="np-idle">
-        <img class="np-cat" src="/cat-sleeping.gif" alt="Sleeping cat" width="40" height="40" />
+        <img class="np-cat" src="/cat-sleeping.webp" alt="Sleeping cat" width="40" height="40" />
         Not listening right now
       </span>`;
       return;
@@ -52,7 +52,7 @@
     </span>`;
 
     const safeImageUrl = data.albumImageUrl?.startsWith('https://') ? esc(data.albumImageUrl) : '';
-    const catUrl = data.isPlaying ? '/cat-bopping.webp' : '/cat-sleeping.gif';
+    const catUrl = data.isPlaying ? '/cat-bopping.webp' : '/cat-sleeping.webp';
     const img = safeImageUrl
       ? `<span class="np-flip">
            <span class="np-flip-inner">

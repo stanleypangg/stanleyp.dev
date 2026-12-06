@@ -60,6 +60,29 @@ html.theme-transitioning {
     --dot 350ms ease !important;
 }
 
+/* ── Fonts (self-hosted, latin subset) ─────────────────────── */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 300 400;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 300 400;
+  font-display: swap;
+  src: url('/fonts/fraunces-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+  src: url('/fonts/fraunces-italic-latin.woff2') format('woff2');
+}
+
 /* ── Type tokens ───────────────────────────────────────────── */
 :root {
   --font-display: 'Fraunces', Georgia, serif;

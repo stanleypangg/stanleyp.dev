@@ -77,28 +77,16 @@ const isChat     = pathname.startsWith('/chat');
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageURL} />
 
-    <!-- Google Fonts: Fraunces (display) + DM Sans (body) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Self-hosted fonts (see global.css) — preload so text renders without a swap -->
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Spotify album art CDN — used by NowPlaying on home page and music page -->
-    <link rel="preconnect" href="https://i.scdn.co" crossorigin />
+    {(isHome || isMusic) && <link rel="preconnect" href="https://i.scdn.co" crossorigin />}
     {isMusic && <link rel="preconnect" href="https://lastfm.freetls.fastly.net" crossorigin />}
 
     {/* Cloudinary image CDN — warm connection for direct navigation to /pictures */}
     {isPictures && <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />}
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300&family=DM+Sans:opsz,wght@9..40,300..400&display=swap"
-      onload="this.rel='stylesheet'"
-    />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300&family=DM+Sans:opsz,wght@9..40,300..400&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
 
     <!-- Prevent flash of wrong theme — must be inline and synchronous -->
     <script is:inline>
