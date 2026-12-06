@@ -12,16 +12,15 @@ describe('mapResource', () => {
   it('builds the correct Cloudinary URL with optimization params', () => {
     const photo = mapResource('mycloud', baseResource);
     expect(photo.src).toBe(
-      'https://res.cloudinary.com/mycloud/image/upload/w_1200,f_auto,q_auto/pictures/my-photo'
+      'https://res.cloudinary.com/mycloud/image/upload/w_800,f_auto,q_auto/pictures/my-photo'
     );
   });
 
-  it('builds a srcset with 400w, 800w, 1200w variants', () => {
+  it('builds a srcset with 400w and 800w variants', () => {
     const photo = mapResource('mycloud', baseResource);
     expect(photo.srcset).toBe(
       'https://res.cloudinary.com/mycloud/image/upload/w_400,f_auto,q_auto/pictures/my-photo 400w, ' +
-      'https://res.cloudinary.com/mycloud/image/upload/w_800,f_auto,q_auto/pictures/my-photo 800w, ' +
-      'https://res.cloudinary.com/mycloud/image/upload/w_1200,f_auto,q_auto/pictures/my-photo 1200w'
+      'https://res.cloudinary.com/mycloud/image/upload/w_800,f_auto,q_auto/pictures/my-photo 800w'
     );
   });
 
